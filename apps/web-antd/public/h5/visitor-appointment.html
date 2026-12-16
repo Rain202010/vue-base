@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="人员来访预约登记">
+  <title>人员来访预约</title>
+  <link rel="stylesheet" href="./appointment.css">
+</head>
+<body>
+  <main class="page">
+    <header class="header"><h1>人员预约</h1></header>
+    <section class="shell">
+      <div class="card">
+        <div class="phone-query">
+          <input id="query-phone" type="tel" inputmode="numeric" maxlength="11" placeholder="输入手机号查询本机预约">
+          <button id="query-button" type="button">查询</button>
+        </div>
+        <div id="query-result" class="query-result"></div>
+        <div id="notice" class="notice" role="alert"></div>
+        <form id="appointment-form" novalidate>
+          <div class="grid">
+            <div class="field"><label class="required" for="name">访客姓名</label><input id="name" name="name" maxlength="50" autocomplete="name" placeholder="请输入访客姓名" required><div class="error"></div></div>
+            <div class="field"><label class="required" for="phone">手机号</label><input id="phone" name="phone" type="tel" inputmode="numeric" maxlength="11" pattern="1[0-9]{10}" autocomplete="tel" placeholder="请输入11位手机号" required><div class="error"></div></div>
+            <div class="field full"><label for="idCard">身份证号（选填）</label><input id="idCard" name="idCard" maxlength="18" pattern="([0-9]{15}|[0-9]{17}[0-9Xx])" autocomplete="off" placeholder="用于门岗快速核验"><div class="error"></div></div>
+            <div class="field"><label for="visitDeptId">拜访部门</label><select id="visitDeptId" name="visitDeptId"><option value="" class="loading-option">正在加载...</option></select><div class="error"></div></div>
+            <div class="field"><label for="reason">来访事由</label><select id="reason" name="reason"><option value="" class="loading-option">正在加载...</option></select><div class="error"></div></div>
+            <div class="field full"><label for="visitCompany">来访单位（选填）</label><input id="visitCompany" name="visitCompany" maxlength="200" placeholder="请输入来访单位，最多200字"><div class="error"></div></div>
+            <div class="field full"><label for="images">现场图片（选填）</label><div><input id="images" name="images" type="file" accept="image/*" multiple><div class="upload-tip">最多3张，单张不超过5MB</div><div id="image-preview" class="image-preview"></div></div><div class="error"></div></div>
+          </div>
+          <button id="submit-button" class="submit" type="submit">提交预约</button>
+        </form>
+        <section id="success" class="success" aria-live="polite"><div class="success-icon">✓</div><h2>预约成功</h2><p>预约已生效，到访时请配合门岗核验。</p><div id="appointment-details"></div><button id="reset-button" class="secondary" type="button">重新预约</button></section>
+      </div>
+    </section>
+  </main>
+  <script type="module">
+    import { loadDepartments, loadReasons, request, restoreLatestAppointment, setupForm, setupImageUpload, setupPhoneQuery, setupReset, showLoadError, uploadAppointmentImages } from './appointment-common.js';
+    const form = document.querySelector('#appointment-form');
+    const department = document.querySelector('#visitDeptId');
+    const reason = document.querySelector('#reason');
+    const getImageFiles = setupImageUpload(document.querySelector('#images'), document.querySelector('#image-preview'));
+    Promise.all([loadDepartments(department), loadReasons(reason)]).catch((error) => showLoadError(error.message || '基础数据加载失败，请刷新页面重试'));
+    setupForm({
+      form,
+      appointmentType: 'visitor',
+      submitButton: document.querySelector('#submit-button'),
+      getAppointmentDetails: () => ({
+        name: form.name.value.trim(),
+        phone: form.phone.value.trim(),
+        departmentName: department.selectedOptions[0]?.textContent || '',
+        reason: reason.value || '',
+        visitCompany: form.visitCompany.value.trim() || '',
+      }),
+      onSubmit: async () => {
+        const imageUrls = await uploadAppointmentImages(getImageFiles());
+        return request('/vehicle/visitor/create', {
+          method: 'POST',
+          body: JSON.stringify({
+          name: form.name.value.trim(),
+          phone: form.phone.value.trim(),
+          idCard: form.idCard.value.trim() || undefined,
+          visitDeptId: department.value ? Number(department.value) : undefined,
+          reason: reason.value || undefined,
+          visitCompany: form.visitCompany.value.trim() || undefined,
+          imageUrls,
+        }),
+        });
+      },
+    });
+    setupReset(form);
+    setupPhoneQuery('visitor');
+    restoreLatestAppointment('visitor', form);
+  </script>
+</body>
+</html>

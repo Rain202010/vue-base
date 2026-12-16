@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="车辆进场预约登记">
+  <title>车辆进场预约</title>
+  <link rel="stylesheet" href="./appointment.css">
+</head>
+<body>
+  <main class="page">
+    <header class="header"><h1>车辆登记</h1></header>
+    <section class="shell">
+      <div class="card">
+        <div class="phone-query">
+          <input id="query-phone" type="tel" inputmode="numeric" maxlength="11" placeholder="输入手机号查询本机预约">
+          <button id="query-button" type="button">查询</button>
+        </div>
+        <div id="query-result" class="query-result"></div>
+        <div id="notice" class="notice" role="alert"></div>
+        <form id="appointment-form" novalidate>
+          <div class="grid">
+            <div class="field"><label class="required" for="plateNumber">车牌号</label><input id="plateNumber" name="plateNumber" maxlength="10" autocomplete="off" placeholder="例如：京A12345" required><div class="error"></div></div>
+            <div class="field"><label class="required" for="driverName">司机姓名</label><input id="driverName" name="driverName" maxlength="50" autocomplete="name" placeholder="请输入司机姓名" required><div class="error"></div></div>
+            <div class="field"><label class="required" for="phone">手机号</label><input id="phone" name="phone" type="tel" inputmode="numeric" maxlength="11" pattern="1[0-9]{10}" autocomplete="tel" placeholder="请输入11位手机号" required><div class="error"></div></div>
+            <div class="field"><label class="required" for="arrivalTime">预计进场时间</label><input id="arrivalTime" name="arrivalTime" type="datetime-local" required><div class="error"></div></div>
+            <div class="field full"><label class="required" for="approveDeptId">审批部门</label><select id="approveDeptId" name="approveDeptId" required><option value="" class="loading-option">正在加载...</option></select><div class="error"></div></div>
+            <div class="field full"><label class="required" for="purpose">来访事由</label><select id="purpose" name="purpose" required><option value="" class="loading-option">正在加载...</option></select><div class="error"></div></div>
+            <div class="field full"><label for="images">现场图片（选填）</label><div><input id="images" name="images" type="file" accept="image/*" multiple><div class="upload-tip">最多3张，单张不超过5MB</div><div id="image-preview" class="image-preview"></div></div><div class="error"></div></div>
+          </div>
+          <button id="submit-button" class="submit" type="submit">提交预约</button>
+        </form>
+        <section id="success" class="success" aria-live="polite"><div class="success-icon">✓</div><h2>预约提交成功</h2><p>申请已提交，请等待相关部门审核。</p><div id="appointment-details"></div><button id="reset-button" class="secondary" type="button">重新预约</button></section>
+      </div>
+    </section>
+  </main>
+  <script type="module">
+    import { loadDepartments, loadReasons, request, restoreLatestAppointment, setupForm, setupImageUpload, setupPhoneQuery, setupReset, showLoadError, uploadAppointmentImages } from './appointment-common.js';
+    const form = document.querySelector('#appointment-form');
+    const department = document.querySelector('#approveDeptId');
+    const purpose = document.querySelector('#purpose');
+    const getImageFiles = setupImageUpload(document.querySelector('#images'), document.querySelector('#image-preview'));
+    const arrival = document.querySelector('#arrivalTime');
+    const plate = document.querySelector('#plateNumber');
+    const now = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    arrival.min = now;
+    plate.addEventListener('input', () => { plate.value = plate.value.replace(/\s/g, '').toUpperCase(); });
+    loadDepartments(department).catch((error) => showLoadError(error.message || '部门数据加载失败，请刷新页面重试'));
+    loadReasons(purpose).catch((error) => showLoadError(error.message || '来访事由加载失败，请刷新页面重试'));
+    setupForm({
+      form,
+      appointmentType: 'vehicle',
+      submitButton: document.querySelector('#submit-button'),
+      getAppointmentDetails: () => ({
+        plateNumber: plate.value.trim(),
+        driverName: form.driverName.value.trim(),
+        phone: form.phone.value.trim(),
+        purpose: purpose.value,
+        estimatedArrivalTime: arrival.value.replace('T', ' '),
+        departmentName: department.selectedOptions[0]?.textContent || '',
+      }),
+      onSubmit: async () => {
+        const imageUrls = await uploadAppointmentImages(getImageFiles());
+        return request('/vehicle/reservation/create', {
+          method: 'POST',
+          body: JSON.stringify({
+          plateNumber: plate.value.trim(),
+          driverName: form.driverName.value.trim(),
+          phone: form.phone.value.trim(),
+          purpose: purpose.value,
+          estimatedArrivalTime: `${arrival.value.replace('T', ' ')}:00`,
+          approveDeptId: Number(department.value),
+          imageUrls,
+        }),
+        });
+      },
+    });
+    setupReset(form);
+    setupPhoneQuery('vehicle');
+    restoreLatestAppointment('vehicle', form);
+  </script>
+</body>
+</html>
